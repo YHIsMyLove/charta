@@ -1,6 +1,6 @@
 ---
 name: charta
-description: 从零实现 Charta 这类知识图谱式思维导图（Vue 3 + TypeScript + Vite + Tailwind + Bun）：无限 SVG 画布、力导向布局、右键拖拽连线、实时 JSON 面板、localStorage 持久化。当用户要做节点-连线思维导图、知识图谱画布，或在本仓库上继续扩展时使用。
+description: 从零实现 Charta 这类知识图谱式思维导图（Vue 3 + TypeScript + Vite + Tailwind + Bun）：无限 SVG 画布、力导向布局、右键拖拽连线、可查看可编辑的 DSL 面板、localStorage 持久化。当用户要做节点-连线思维导图、知识图谱画布，或在本仓库上继续扩展时使用。
 ---
 
 # Charta：知识图谱式思维导图
@@ -36,13 +36,14 @@ bun add -d vite @vitejs/plugin-vue typescript vue-tsc tailwindcss @tailwindcss/v
 src/
   App.vue                 工具栏 + 全局快捷键 + 文件输入
   components/GraphCanvas.vue   全部画布交互与 SVG 渲染
-  components/JsonPanel.vue     实时 JSON 面板（复制 / 导出）
+  components/DslPanel.vue      DSL 面板（查看 / 编辑 / 应用 / 导出）
   lib/types.ts            Vec / Camera / GraphNode / GraphEdge / Graph
   lib/graph.ts            纯图操作
   lib/layout.ts           力导向迭代与半径
   lib/viewport.ts         坐标换算与缩放
   lib/history.ts          撤销/重做
-  lib/io.ts               JSON 序列化与校验
+  lib/dsl.ts              DSL 解析与序列化（纯函数，不依赖 Vue）
+  lib/io.ts               导出文件的本地日期命名
   store.ts                响应式状态 + 命令
 test/                     bun:test 单测
 ```
@@ -61,17 +62,27 @@ interface Camera { x: number; y: number; k: number }   // 平移 + 缩放
 - 所有结构性修改走 `commit(mutator)`：`cloneGraph(state.graph)` → 纯函数变换 → 替换 `state.graph` → 记录历史 → `reheat()`。
 - 克隆用 `JSON.parse(JSON.stringify(g))`，**不要用 `structuredClone`**：入参是 Vue 响应式 Proxy 时会抛 `DataCloneError`，而图数据本身 JSON 安全。
 
-JSON 导出格式（`lib/io.ts`）：
+对外文件格式是纯文本 DSL（`.charta`，`lib/dsl.ts`），坐标与 `pinned` 都不落盘：
 
-```json
-{
-  "version": 1,
-  "nodes": [{ "id": "a", "label": "想法", "x": 0, "y": 0, "r": 22 }],
-  "edges": [{ "id": "e1", "source": "a", "target": "b" }]
-}
+```text
+graph LR
+A[节点一]
+B[节点二]
+A --- B
+B --- C[节点三]
 ```
 
-`r = 16 + √度数 × 6` 是展示用派生字段；导入时忽略并重算。导入是信任边界：逐项校验类型，丢弃非法/重复节点、悬挂边、自环、重复边，全部非法则返回 `null`。
+语法规则：
+
+- 首行 `graph LR|TD|BT|RL` 可选，方向仅为兼容 Mermaid 习惯，布局忽略。
+- 一行一个节点声明（`id`、`id[标签]`、`[标签]`）或一条无向连线（`id --- id`，两端也可写 `id[标签]`）。
+- `#` 开头为注释；空行、CRLF、UTF-8 BOM 都要能处理。
+- id 不含空格、`[`、`]`、`#`；只写 `id` 时标签取 id；只写 `[标签]` 时按首次出现顺序生成 `n1`、`n2`… 稳定 id，同一标签复用同一节点。
+- 重复 id 合并（后声明的标签生效）、重复边去重、自环忽略。
+- 解析器不抛异常，返回 `{ graph, errors: { line, message }[] }`：已解析部分照常返回，UI 按行号提示；有错误时不要应用改动。
+- DSL 没有坐标，导入后给节点一套确定性初始坐标（如均匀圆环），再交给力导向布局；同一输入两次解析必须完全一致。
+
+`r = 16 + √度数 × 6` 只是展示用的派生值，不是数据字段；`pinned` 是临时交互状态，也不写入 DSL。
 
 ## 3. 节点半径与力导向布局
 
@@ -150,22 +161,25 @@ if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditab
 8. **撤销要克隆**：历史里存的是操作前快照，必须深拷贝，否则后续原地修改会污染历史。
 9. **localStorage**：键名如 `charta.graph.v1`，`watch(state.graph, ..., { deep: true })` + 400ms 防抖写入；`setItem` 包 `try/catch` 应对存储满 / 隐私模式。
 
-## 7. 实时 JSON 面板（JsonPanel.vue）
+## 7. DSL 面板（DslPanel.vue）
 
 ```ts
-const json = computed(() => serializeGraph(state.graph))
+const draft = ref(serializeDSL(state.graph))
+watch(() => state.graph, () => { if (!editing.value) draft.value = serializeDSL(state.graph) })
 ```
 
-`computed` 会追踪 `state.graph` 的深层属性：节点移动（布局每帧改 `x/y`）、增删节点、连线、改名都会立刻重算。面板只放 `<pre>{{ json }}</pre>`，配「复制 JSON」（`navigator.clipboard.writeText`）和「导出文件」（与「保存」共用 `downloadJSON()`，保证格式一致）。面板用 `v-if` 懒挂载，关闭时不参与计算。
+`draft` 是 `<textarea>` 的本地输入；图的**结构**变化（`state.graph` 换新对象）时同步回面板，用户正在编辑（`@focus` 置 `editing`）时不覆盖输入。点「应用」才 `importDSL(draft)`：解析失败把 `errors` 渲染成「第 N 行：说明」，成功则 `replaceGraph(graph)` 并清空历史。别在每次输入时重建图——布局每帧都在写 `x/y`，会打断输入。
+
+「复制 DSL」用 `navigator.clipboard.writeText`；「导出文件」与工具栏「保存」共用 `downloadDSL()`（`charta-YYYY-MM-DD.charta`），面板用 `v-if` 懒挂载。
 
 ## 8. 验证清单
 
 ```bash
-bun test        # 布局纯函数、半径、JSON 校验与往返、坐标换算、历史
+bun test        # 布局纯函数、半径、DSL 解析与往返、坐标换算、历史
 bun run build   # vue-tsc 类型检查 + vite 构建
 bun run dev     # 手动验证：双击建点、Tab 延伸、右键拖线、滚轮缩放、F2、撤销
 ```
 
-- 导入 `examples/charta-self.json` 应正常显示 13 个节点、25 条连线。
-- 打开 Chat 面板，拖动节点时 JSON 的 `x/y` 应实时变化。
-- 导出后重新导入，节点、标签、连线不丢。
+- 导入 `examples/charta-self.charta` 应正常显示 14 个节点、25 条连线。
+- 打开 Chat 面板应看到 DSL 文本；改一行标签后点「应用」应生效，删掉一个 `]` 应提示行号。
+- 导出后重新导入，节点、标签、连线不丢，坐标由布局重算。

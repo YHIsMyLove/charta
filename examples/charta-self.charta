@@ -1,0 +1,42 @@
+graph LR
+
+main[main.ts · Vue 入口]
+app[App.vue · 外壳/工具栏/快捷键]
+style[style.css · Tailwind 与全局样式]
+canvas[GraphCanvas.vue · SVG 画布与指针交互]
+panel[DslPanel.vue · Chat DSL 面板]
+store[store.ts · 全局状态与命令]
+graph[lib/graph.ts · 图数据纯函数]
+layout[lib/layout.ts · 力导向布局与半径]
+viewport[lib/viewport.ts · 世界/屏幕坐标换算]
+history[lib/history.ts · 撤销/重做快照栈]
+io[lib/io.ts · 导出文件命名]
+types[lib/types.ts · 数据模型类型]
+storage[localStorage · 防抖自动保存]
+dsl[lib/dsl.ts · DSL 解析与序列化]
+
+main --- app
+main --- style
+app --- canvas
+app --- panel
+app --- store
+canvas --- store
+canvas --- graph
+canvas --- layout
+canvas --- viewport
+panel --- store
+store --- graph
+store --- layout
+store --- history
+store --- io
+store --- viewport
+store --- types
+store --- storage
+graph --- types
+layout --- graph
+history --- graph
+viewport --- types
+dsl --- store
+dsl --- panel
+dsl --- app
+dsl --- types

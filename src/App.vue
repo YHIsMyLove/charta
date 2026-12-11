@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import GraphCanvas from './components/GraphCanvas.vue'
-import JsonPanel from './components/JsonPanel.vue'
+import DslPanel from './components/DslPanel.vue'
+import { parseDSL } from './lib/dsl'
 import {
   copySelection,
   createChainChild,
   deleteSelection,
-  downloadJSON,
-  importJSON,
+  downloadDSL,
   loadStored,
   paste,
   redo,
   renameSelected,
+  replaceGraph,
   resetGraph,
   selectAll,
   state,
@@ -34,8 +35,8 @@ function newGraph(): void {
 }
 
 function save(): void {
-  downloadJSON()
-  flash('已导出 JSON')
+  downloadDSL()
+  flash('已导出 .charta 文件')
 }
 
 function open(): void {
@@ -46,7 +47,13 @@ async function onFile(e: Event): Promise<void> {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
-  flash(importJSON(await file.text()) ? '已导入图谱' : '文件格式不正确')
+  const { graph, errors } = parseDSL(await file.text())
+  if (errors.length) {
+    flash(`第 ${errors[0].line} 行：${errors[0].message}`)
+  } else {
+    replaceGraph(graph)
+    flash('已导入图谱')
+  }
   input.value = ''
 }
 
@@ -117,12 +124,12 @@ onBeforeUnmount(() => {
     <input
       ref="fileInput"
       type="file"
-      accept=".json,application/json"
+      accept=".charta,text/plain"
       class="hidden"
       @change="onFile"
     />
 
-    <JsonPanel v-if="state.panel" @close="state.panel = false" @notify="flash" />
+    <DslPanel v-if="state.panel" @close="state.panel = false" @notify="flash" />
 
     <Transition name="fade">
       <div

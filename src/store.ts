@@ -3,10 +3,12 @@ import * as G from './lib/graph'
 import * as H from './lib/history'
 import { stepLayout } from './lib/layout'
 import { toWorld } from './lib/viewport'
-import { formatLocalDate, parseGraphJSON, serializeGraph } from './lib/io'
+import { parseDSL, serializeDSL } from './lib/dsl'
+import type { DslError } from './lib/dsl'
+import { formatLocalDate } from './lib/io'
 import type { Camera, Graph, GraphEdge, GraphNode, Vec } from './lib/types'
 
-const STORAGE_KEY = 'charta.graph.v1'
+const STORAGE_KEY = 'charta.dsl.v1'
 
 export const state = reactive({
   graph: G.emptyGraph() as Graph,
@@ -225,9 +227,9 @@ export function loadStored(): boolean {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return false
-    const g = parseGraphJSON(raw)
-    if (!g) return false
-    state.graph = g
+    const { graph, errors } = parseDSL(raw)
+    if (errors.length) return false
+    state.graph = graph
     reheat(0.5)
     return true
   } catch {
@@ -245,7 +247,7 @@ watch(
     clearTimeout(saveTimer)
     saveTimer = setTimeout(() => {
       try {
-        localStorage.setItem(STORAGE_KEY, serializeGraph(state.graph))
+        localStorage.setItem(STORAGE_KEY, serializeDSL(state.graph))
       } catch {
         // 存储满 / 隐私模式：静默忽略，避免打断编辑
       }
@@ -254,26 +256,32 @@ watch(
   { deep: true },
 )
 
-export function downloadJSON(): void {
-  const blob = new Blob([serializeGraph(state.graph)], { type: 'application/json' })
+export function downloadDSL(): void {
+  const blob = new Blob([serializeDSL(state.graph)], { type: 'text/plain' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `charta-${formatLocalDate(new Date())}.json`
+  a.download = `charta-${formatLocalDate(new Date())}.charta`
   a.click()
   URL.revokeObjectURL(url)
 }
 
-export function importJSON(text: string): boolean {
-  const g = parseGraphJSON(text)
-  if (!g) return false
-  state.graph = g
+/** 用新图替换当前状态（导入 / DSL 面板应用），历史清空 */
+export function replaceGraph(graph: Graph): void {
+  state.graph = graph
   state.selection = []
   state.editing = null
   state.history = H.emptyHistory()
   vel = new Map()
   reheat()
-  return true
+}
+
+/** 解析 DSL 并应用；有错误时不改动当前图，返回错误供 UI 提示行号 */
+export function importDSL(text: string): DslError[] {
+  const { graph, errors } = parseDSL(text)
+  if (errors.length) return errors
+  replaceGraph(graph)
+  return []
 }
 
 export function resetGraph(): void {
