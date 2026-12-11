@@ -1,57 +1,46 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # Charta
 
-一个极简的知识图谱式思维导图：无限画布、力导向自动布局、节点即想法，连线即关系。所有数据只存在浏览器本地，以纯文本 DSL 保存与导入，完全离线。
+A minimal knowledge-graph mind map: infinite canvas, force-directed auto layout. Nodes are ideas, edges are relationships. Everything stays in your browser — no account, no backend, no network requests.
 
-仓库：<https://github.com/YHIsMyLove/charta>
+Repository: <https://github.com/YHIsMyLove/charta>
 
-## 这是什么
+## What it is
 
-Charta 用一张可缩放、可平移的图画思维：双击空白处或按 `Tab` 新建节点，右键从一个节点拖到另一个节点建立连线，改名后整张图会自动用力的模拟排布。没有账号、没有后端、没有网络请求。
+Think on a canvas you can pan and zoom. Double-click empty space or press `Tab` to create a node, drag with the right mouse button from one node to another to connect them, and the graph settles into place with a force simulation.
 
-右侧的 **Chat** 面板以 DSL 展示当前图谱，可直接编辑后点「应用」重建图谱；也可以复制或导出为 `.charta` 文本文件。
+Graphs are stored as a tiny plain-text DSL in `.charta` files. The **Chat** panel on the right shows the current graph as DSL text: edit it and press **Apply** to rebuild the graph, copy it, or export it.
 
-## 技术栈
+## Why
 
-- **Bun**：包管理与测试运行（`bun test`）
-- **Vite**：开发服务器与构建
-- **Vue 3**：`<script setup>` + TypeScript
-- **Tailwind CSS 4**：样式（`@tailwindcss/vite`）
-- 画布使用原生 SVG，无额外图形库
+- **Text is durable.** A `.charta` file is a few lines you can read, diff, review and version in git.
+- **AI can write it.** The DSL is small enough to be generated or edited by a language model without a schema round-trip.
+- **Zero infrastructure.** No sign-up, no server, no telemetry. It works offline, and your data never leaves the machine.
 
-## 怎么跑
+## Tech stack
+
+- **Bun** for package management and tests
+- **Vite** for the dev server and production build
+- **Vue 3** with `<script setup>` and TypeScript
+- **Tailwind CSS 4** via `@tailwindcss/vite`
+- Native SVG for the canvas — no graphics library
+
+## Getting started
 
 ```bash
-bun install      # 安装依赖
-bun run dev      # 开发服务器（默认 http://localhost:5173）
-bun test         # 单元测试
-bun run build    # 类型检查 + 生产构建到 dist/
-bun run preview  # 预览构建产物
+bun install      # install dependencies
+bun run dev      # dev server (http://localhost:5173 by default)
+bun test         # unit tests
+bun run build    # type-check + production build into dist/
+bun run preview  # preview the build
 ```
 
-要求：Bun ≥ 1.1。
+Requires Bun ≥ 1.1.
 
-## 核心交互
+## DSL
 
-| 操作 | 效果 |
-| --- | --- |
-| 双击空白处 | 在该位置新建节点并进入命名 |
-| 选中节点后按 `Tab` | 从选中节点延伸出一个相连的新节点 |
-| 双击节点 / `F2` | 重命名当前节点 |
-| 右键从节点拖到另一个节点 | 建立无向连线（拖拽时有虚线预览） |
-| 左键 / 中键拖动 | 平移画布 |
-| 滚轮 | 以鼠标位置为锚缩放（0.2x – 3x） |
-| 单击节点 | 选中；`Shift` + 单击多选 |
-| `Delete` / `Backspace` | 删除选中的节点及其连线 |
-| `Ctrl/Cmd + Z` / `Ctrl/Cmd + Y` | 撤销 / 重做 |
-| `Ctrl/Cmd + C` / `Ctrl/Cmd + V` | 复制 / 粘贴选中节点（粘贴到鼠标位置附近） |
-| `Ctrl/Cmd + A` | 全选 |
-| 命名中 `Enter` / `Esc` | 确认 / 取消；`Tab` 确认并延伸下一个节点 |
-
-节点半径随连接数增大：`16 + √度数 × 6`；布局是持续衰减的力导向模拟，稳定后自动停止。
-
-## DSL 文件格式
-
-图谱以 Mermaid 风格的极简纯文本 DSL 描述，文件后缀 `.charta`。坐标由力导向布局实时计算，不写入文件。
+A graph is described by a Mermaid-style plain-text DSL. Coordinates are computed by the force layout at runtime and are never written to the file.
 
 ```text
 graph LR
@@ -61,30 +50,54 @@ A --- B
 B --- C[节点三]
 ```
 
-- 首行 `graph LR|TD|BT|RL` 可选，方向仅为兼容 Mermaid 习惯，不影响布局。
-- 一行写一个节点声明或一条连线；`#` 开头是注释，空行忽略，兼容 CRLF。
-- 节点三种写法：`id`（标签等于 id）、`id[标签]`（标签可含中文、空格与常见标点）、`[标签]`（按首次出现顺序生成 `n1`、`n2`… 稳定 id，同一标签复用同一节点）。
-- id 不能包含空格、`[`、`]`、`#`。
-- 连线是无向的 `---`；重复边自动去重，自环忽略。
-- 解析器不抛异常：非法行按行号返回错误，面板会提示「第几行」，此时不会应用改动。
+Rules:
 
-- 工具栏 **保存**：下载 `charta-YYYY-MM-DD.charta`
-- 工具栏 **打开**：导入 `.charta` 文本文件（会替换当前图谱，坐标交给力导向布局重算）
-- **Chat** 面板：实时查看并编辑 DSL，**应用** / **复制 DSL** / **导出文件**
+- The first line `graph LR|TD|BT|RL` is optional. The direction only mirrors Mermaid habit and does not affect layout.
+- One node declaration or one edge per line. Lines starting with `#` are comments; blank lines and CRLF line endings are fine.
+- A node can be written as `id`, `id[label]`, or `[label]`:
+  - `id` uses the id as its label;
+  - `id[label]` gives an explicit id plus a label that may contain Chinese characters, spaces and common punctuation;
+  - `[label]` allocates a stable short id (`n1`, `n2`, …) in order of first appearance; the same label reuses the same node.
+- Ids cannot contain spaces, `[`, `]` or `#`.
+- Edges are undirected (`---`). Duplicate edges are merged and self-loops are ignored.
+- The parser never throws. Invalid lines are returned with their line numbers, and the panel reports which line failed; a graph with errors is not applied.
 
-## 本地保存与离线
+## Interactions
 
-图谱变化后经 400ms 防抖把 DSL 写入 `localStorage`（键名 `charta.dsl.v1`），刷新页面自动恢复。未命名的临时节点不会落盘。整个应用不发起任何网络请求，断网可用；换设备或清缓存前请先导出 `.charta` 文件。
+| Action | Effect |
+| --- | --- |
+| Double-click empty space | Create a node there and start naming it |
+| `Tab` with a node selected | Create a connected node extending from the selection |
+| Double-click a node / `F2` | Rename the node |
+| Right-drag from one node to another | Create an undirected edge (dashed preview while dragging) |
+| Left/middle drag | Pan the canvas |
+| Wheel | Zoom around the pointer (0.2x – 3x) |
+| Click a node | Select; `Shift` + click to multi-select |
+| `Delete` / `Backspace` | Delete selected nodes and their edges |
+| `Ctrl/Cmd + Z` / `Ctrl/Cmd + Y` | Undo / redo |
+| `Ctrl/Cmd + C` / `Ctrl/Cmd + V` | Copy / paste selected nodes (pasted near the pointer) |
+| `Ctrl/Cmd + A` | Select all |
+| `Enter` / `Esc` while naming | Confirm / cancel; `Tab` confirms and extends |
 
-## 示例图谱
+Node radius grows with degree: `16 + √degree × 6`. Layout is a continuously decaying force simulation that stops once it settles.
 
-- `examples/charta-self.charta`：Charta 自身的模块、职责与数据流图谱（14 节点 / 25 连线）。启动应用后点 **打开** 选择该文件即可查看。
+## Files and persistence
 
-## 安装 AI Skill
+- Toolbar **Save** downloads `charta-YYYY-MM-DD.charta`.
+- Toolbar **Open** imports a `.charta` text file, replacing the current graph. Coordinates are recomputed by the force layout.
+- **Chat** panel: view and edit the DSL live, **Apply**, **Copy DSL**, **Export file**.
+- The graph is written to `localStorage` (key `charta.dsl.v1`) 400 ms after it changes, and restored on reload. Nameless draft nodes are never persisted.
+- Charta makes no network requests and works offline. Export a `.charta` file before switching devices or clearing browser data.
 
-`skills/charta/SKILL.md` 教 AI 从零实现同类知识图谱思维导图（技术栈、数据模型、力导向参数、交互映射、坐标换算、常见坑）。
+## Examples
 
-安装到用户级（对所有项目生效）：
+- `examples/charta-self.charta` — a graph of Charta's own modules, responsibilities and data flow (14 nodes / 25 edges). Start the app, click **Open** and pick the file.
+
+## AI skill
+
+`skills/charta/SKILL.md` teaches an AI agent how to build this kind of knowledge-graph mind map from scratch (stack, data model, force-layout parameters, interaction mapping, coordinate math, pitfalls).
+
+Install it for all projects:
 
 ```bash
 # macOS / Linux
@@ -95,33 +108,38 @@ New-Item -ItemType Directory -Force "$HOME/.claude/skills" | Out-Null
 Copy-Item -Recurse -Force skills/charta "$HOME/.claude/skills/charta"
 ```
 
-或只装到当前项目：把 `skills/charta` 复制到 `.claude/skills/charta`。
+Or copy `skills/charta` into `.claude/skills/charta` for the current project only. In Claude Code, ask "use the charta skill to build a knowledge-graph mind map"; the skill is named `charta`.
 
-之后在 Claude Code 中直接说「用 charta skill 做一个知识图谱思维导图」即可触发；Skill 的 `name` 为 `charta`，也可通过 `/charta` 调用（取决于客户端是否支持按名调用）。
-
-## 目录结构
+## Project structure
 
 ```text
 src/
-  App.vue                 应用外壳：工具栏、快捷键、文件导入导出
+  App.vue                 App shell: toolbar, global shortcuts, file open
   components/
-    GraphCanvas.vue       SVG 画布、指针交互、命名输入框
-    DslPanel.vue          Chat 面板：查看/编辑 DSL、应用、复制、导出
+    GraphCanvas.vue       SVG canvas, pointer interactions, naming input
+    DslPanel.vue          Chat panel: view/edit DSL, apply, copy, export
   lib/
-    types.ts              Graph / GraphNode / GraphEdge / Camera 类型
-    graph.ts              图数据纯函数（增删改、度数、克隆）
-    layout.ts             力导向布局与节点半径
-    viewport.ts           世界坐标 / 屏幕坐标换算、缩放钳制
-    history.ts            撤销 / 重做快照栈（上限 200）
-    dsl.ts                DSL 解析与序列化（纯函数，不依赖 Vue）
-    io.ts                 导出文件的本地日期命名
-  store.ts                全局响应式状态与命令
-  main.ts                 Vue 入口
-  style.css               Tailwind 与全局样式
-test/                     bun test 单元测试
-examples/                 可直接导入的示例图谱
+    types.ts              Graph / GraphNode / GraphEdge / Camera types
+    graph.ts              Pure graph helpers (add/remove, degree, clone)
+    layout.ts             Force layout and node radius
+    viewport.ts           World/screen coordinate math, zoom clamping
+    history.ts            Undo/redo snapshot stack (limit 200)
+    dsl.ts                DSL parser and serializer (pure, no Vue)
+    io.ts                 Local-date file naming
+  store.ts                Reactive state and commands
+test/                     bun test unit tests
+examples/                 Ready-to-open example graphs
 skills/charta/            AI skill
 ```
+
+## Contributing
+
+1. `bun install`
+2. Make a focused change; keep `src/lib/dsl.ts` free of Vue imports.
+3. Add or update tests for parser and data changes.
+4. Run `bun test` and `bun run build` before opening a pull request.
+
+Bug reports and pull requests are welcome at <https://github.com/YHIsMyLove/charta/issues>.
 
 ## License
 
