@@ -87,6 +87,7 @@ Node radius grows with degree: `16 + √degree × 6`. Layout is a continuously d
 - Toolbar **Open** imports a `.charta` text file, replacing the current graph. Coordinates are recomputed by the force layout.
 - **Chat** panel: view and edit the DSL live, **Apply**, **Copy DSL**, **Export file**.
 - The graph is written to `localStorage` (key `charta.dsl.v1`) 400 ms after it changes, and restored on reload. Nameless draft nodes are never persisted.
+- Older builds stored data under `localStorage` key `charta.graph.v1`. The current version neither reads nor migrates it, so that data is invisible after upgrade. Before release, confirm no user still depends on it — otherwise ship a one-time migration or an in-app notice.
 - Charta makes no network requests and works offline. Export a `.charta` file before switching devices or clearing browser data.
 
 ## Examples

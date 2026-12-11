@@ -159,7 +159,7 @@ if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditab
 6. **拖拽中刷新布局**：新建节点命名期间设 `pinned: true`，确认后才解除，否则输入框会跟着节点漂走。布局动画期间不要持久化未命名节点。
 7. **零距离**：斥力 `5200 / d²` 在两点重合时爆炸；先做确定性微扰再开方，并对速度做上限钳制。
 8. **撤销要克隆**：历史里存的是操作前快照，必须深拷贝，否则后续原地修改会污染历史。
-9. **localStorage**：键名如 `charta.graph.v1`，`watch(state.graph, ..., { deep: true })` + 400ms 防抖写入；`setItem` 包 `try/catch` 应对存储满 / 隐私模式。
+9. **localStorage**：键名如 `charta.dsl.v1`，`watch(state.graph, ..., { deep: true })` + 400ms 防抖写入；`setItem` 包 `try/catch` 应对存储满 / 隐私模式。
 
 ## 7. DSL 面板（DslPanel.vue）
 
