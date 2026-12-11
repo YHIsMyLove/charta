@@ -120,3 +120,7 @@ test/                     bun test 单元测试
 examples/                 可直接导入的示例图谱
 skills/charta/            AI skill
 ```
+
+## License
+
+MIT

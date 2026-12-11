@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { normalizeGraph, parseGraphJSON, serializeGraph } from '../src/lib/io'
+import { formatLocalDate, normalizeGraph, parseGraphJSON, serializeGraph } from '../src/lib/io'
 import { addEdge, addNode, createNode, emptyGraph } from '../src/lib/graph'
 import { radiusOf } from '../src/lib/layout'
 import type { Graph } from '../src/lib/types'
@@ -47,6 +47,10 @@ describe('io', () => {
     expect(raw.nodes.find((n: { id: string }) => n.id === 'a').r).toBe(radiusOf(1))
     const back = parseGraphJSON(serializeGraph(g))!
     expect('r' in back.nodes[0]).toBe(false)
+  })
+
+  test('导出文件名按本地时区取日期', () => {
+    expect(formatLocalDate(new Date(2026, 0, 2, 0, 30))).toBe('2026-01-02')
   })
 
   test('序列化 → 解析往返', () => {

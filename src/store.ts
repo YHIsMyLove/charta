@@ -3,7 +3,7 @@ import * as G from './lib/graph'
 import * as H from './lib/history'
 import { stepLayout } from './lib/layout'
 import { toWorld } from './lib/viewport'
-import { parseGraphJSON, serializeGraph } from './lib/io'
+import { formatLocalDate, parseGraphJSON, serializeGraph } from './lib/io'
 import type { Camera, Graph, GraphEdge, GraphNode, Vec } from './lib/types'
 
 const STORAGE_KEY = 'charta.graph.v1'
@@ -259,7 +259,7 @@ export function downloadJSON(): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `charta-${new Date().toISOString().slice(0, 10)}.json`
+  a.download = `charta-${formatLocalDate(new Date())}.json`
   a.click()
   URL.revokeObjectURL(url)
 }

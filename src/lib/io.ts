@@ -11,6 +11,12 @@ export function serializeGraph(g: Graph): string {
   return JSON.stringify({ version: 1, nodes, edges: g.edges }, null, 2)
 }
 
+/** 按本地时区格式化为 YYYY-MM-DD，避免 UTC+8 凌晨出现前一天 */
+export function formatLocalDate(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
 /** 信任边界：外部 JSON 一律校验、清洗，非法边直接丢弃 */
 export function normalizeGraph(raw: unknown): Graph | null {
   if (!isObj(raw) || !Array.isArray(raw.nodes) || !Array.isArray(raw.edges)) return null
