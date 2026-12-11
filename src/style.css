@@ -1,0 +1,32 @@
+@import 'tailwindcss';
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, #15151f 0%, #0c0c12 62%);
+  color: #e6e7f0;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+}
+
+.toolbar-btn {
+  @apply rounded-full px-3 py-1.5 text-sm text-white/70 transition hover:bg-white/10 hover:text-white;
+}
+
+.panel-btn {
+  @apply rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/80 transition hover:bg-white/10;
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.25s;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}

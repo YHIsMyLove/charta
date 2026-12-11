@@ -1,0 +1,300 @@
+import { reactive, watch } from 'vue'
+import * as G from './lib/graph'
+import * as H from './lib/history'
+import { stepLayout } from './lib/layout'
+import { toWorld } from './lib/viewport'
+import { parseMermaid, mergeParsed, toMermaid } from './lib/mermaid'
+import { parseGraphJSON, serializeGraph } from './lib/io'
+import type { Camera, Graph, GraphEdge, GraphNode, Vec } from './lib/types'
+
+const STORAGE_KEY = 'charta.graph.v1'
+
+export const state = reactive({
+  graph: G.emptyGraph() as Graph,
+  selection: [] as string[],
+  camera: { x: 0, y: 0, k: 1 } as Camera,
+  editing: null as null | { nodeId: string; draft: string; isNew: boolean },
+  connect: null as null | { from: string; to: Vec },
+  connectTarget: null as string | null,
+  /** 鼠标当前所在的世界坐标，粘贴时用作锚点 */
+  pointer: { x: 0, y: 0 } as Vec,
+  panel: false,
+  history: H.emptyHistory(),
+})
+
+let clipboard: { nodes: GraphNode[]; edges: GraphEdge[] } | null = null
+let pendingBefore: Graph | null = null
+let vel = new Map<string, Vec>()
+let alpha = 0
+let raf = 0
+
+function frame(): void {
+  raf = 0
+  if (alpha < 0.02) return
+  const res = stepLayout(state.graph, vel, alpha)
+  state.graph.nodes = res.nodes
+  vel = res.vel
+  alpha *= 0.97
+  raf = requestAnimationFrame(frame)
+}
+
+/** 结构变化后重新加热力导向模拟 */
+export function reheat(strength = 1): void {
+  alpha = Math.max(alpha, strength)
+  if (!raf) raf = requestAnimationFrame(frame)
+}
+
+export function pushSnapshot(before: Graph): void {
+  state.history = H.record(state.history, before)
+}
+
+/** 所有结构性操作统一走这里：克隆当前图 → 纯函数变换 → 记入历史 */
+export function commit(mutator: (g: Graph) => Graph): void {
+  const before = G.cloneGraph(state.graph)
+  const next = mutator(before)
+  state.graph = next
+  pushSnapshot(before)
+  reheat()
+}
+
+// ---------- 选中 ----------
+
+export const isSelected = (id: string): boolean => state.selection.includes(id)
+
+export function selectOnly(id: string): void {
+  state.selection = [id]
+}
+
+export function toggleSelect(id: string): void {
+  state.selection = isSelected(id)
+    ? state.selection.filter((x) => x !== id)
+    : [...state.selection, id]
+}
+
+export function selectAll(): void {
+  state.selection = state.graph.nodes.map((n) => n.id)
+}
+
+export function clearSelection(): void {
+  state.selection = []
+}
+
+export function pruneSelection(): void {
+  const ids = new Set(state.graph.nodes.map((n) => n.id))
+  state.selection = state.selection.filter((id) => ids.has(id))
+}
+
+// ---------- 节点编辑 ----------
+
+export function beginNewNode(pos: Vec, connectFrom?: string): void {
+  pendingBefore = G.cloneGraph(state.graph)
+  // 命名期间钉住新节点，避免力导向把它从视口中央拉走
+  const node: GraphNode = { ...G.createNode(pos.x, pos.y, ''), pinned: true }
+  state.graph = G.addNode(state.graph, node)
+  if (connectFrom) state.graph = G.addEdge(state.graph, connectFrom, node.id)
+  state.selection = [node.id]
+  state.editing = { nodeId: node.id, draft: '', isNew: true }
+  reheat()
+}
+
+export function beginRename(id: string): void {
+  const node = state.graph.nodes.find((n) => n.id === id)
+  if (!node) return
+  pendingBefore = G.cloneGraph(state.graph)
+  state.selection = [id]
+  state.editing = { nodeId: id, draft: node.label, isNew: false }
+}
+
+export function confirmEditing(): void {
+  const ed = state.editing
+  if (!ed) return
+  const label = ed.draft.trim()
+  if (ed.isNew && !label) {
+    cancelEditing()
+    return
+  }
+  if (!ed.isNew) {
+    const node = state.graph.nodes.find((n) => n.id === ed.nodeId)
+    if (!node || node.label === label || !label) {
+      state.editing = null
+      pendingBefore = null
+      return
+    }
+  }
+  state.graph = G.renameNode(state.graph, ed.nodeId, label)
+  // 命名完成，放开新节点，交给力导向布局
+  if (ed.isNew) state.graph = G.setNodePinned(state.graph, ed.nodeId, false)
+  if (pendingBefore) pushSnapshot(pendingBefore)
+  pendingBefore = null
+  state.editing = null
+  reheat()
+}
+
+export function cancelEditing(): void {
+  const ed = state.editing
+  if (!ed) return
+  if (ed.isNew) {
+    state.graph = G.removeNodes(state.graph, [ed.nodeId])
+    state.selection = state.selection.filter((id) => id !== ed.nodeId)
+    reheat()
+  }
+  pendingBefore = null
+  state.editing = null
+}
+
+/** 从当前选中节点延伸出一个相连的新节点（Tab）：新节点落在屏幕可视区中央 */
+export function createChainChild(): boolean {
+  const parentId = state.selection[state.selection.length - 1]
+  const parent = state.graph.nodes.find((n) => n.id === parentId)
+  const center = toWorld(
+    { x: window.innerWidth / 2, y: window.innerHeight / 2 },
+    state.camera,
+  )
+  beginNewNode(center, parent?.id)
+  return true
+}
+
+/** F2：重命名当前选中的最后一个节点 */
+export function renameSelected(): void {
+  const id = state.selection[state.selection.length - 1]
+  if (id) beginRename(id)
+}
+
+// ---------- 连线 / 删除 ----------
+
+export function connectNodes(from: string, to: string): void {
+  if (from === to || G.hasEdge(state.graph, from, to)) return
+  commit((g) => G.addEdge(g, from, to))
+}
+
+export function deleteSelection(): void {
+  if (!state.selection.length) return
+  const ids = [...state.selection]
+  commit((g) => G.removeNodes(g, ids))
+  state.selection = []
+}
+
+// ---------- 复制粘贴 ----------
+
+export function copySelection(): void {
+  const ids = new Set(state.selection)
+  if (!ids.size) return
+  clipboard = {
+    nodes: state.graph.nodes.filter((n) => ids.has(n.id)).map((n) => ({ ...n })),
+    edges: state.graph.edges
+      .filter((e) => ids.has(e.source) && ids.has(e.target))
+      .map((e) => ({ ...e })),
+  }
+}
+
+export function paste(): void {
+  if (!clipboard || !clipboard.nodes.length) return
+  const nodes = clipboard.nodes
+  const cx = nodes.reduce((s, n) => s + n.x, 0) / nodes.length
+  const cy = nodes.reduce((s, n) => s + n.y, 0) / nodes.length
+  const offset = { x: state.pointer.x - cx + 30, y: state.pointer.y - cy + 30 }
+  const copy = G.cloneSubgraph(nodes, clipboard.edges, offset)
+  commit((g) => ({ nodes: [...g.nodes, ...copy.nodes], edges: [...g.edges, ...copy.edges] }))
+  state.selection = copy.nodes.map((n) => n.id)
+}
+
+// ---------- 撤销 / 重做 ----------
+
+export function undo(): void {
+  const r = H.undo(state.history, state.graph)
+  if (!r) return
+  state.history = r.history
+  state.graph = r.graph
+  state.editing = null
+  pruneSelection()
+  reheat(0.5)
+}
+
+export function redo(): void {
+  const r = H.redo(state.history, state.graph)
+  if (!r) return
+  state.history = r.history
+  state.graph = r.graph
+  state.editing = null
+  pruneSelection()
+  reheat(0.5)
+}
+
+// ---------- Mermaid ----------
+
+export function applyMermaid(text: string): number {
+  const parsed = parseMermaid(text)
+  if (!parsed.nodes.length) return 0
+  const center = state.graph.nodes.length ? G.centroid(state.graph) : { x: 0, y: 0 }
+  commit((g) => mergeParsed(g, parsed, center))
+  state.selection = []
+  return parsed.nodes.length
+}
+
+export const exportMermaid = (): string => toMermaid(state.graph)
+
+// ---------- 持久化 ----------
+
+export function loadStored(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return false
+    const g = parseGraphJSON(raw)
+    if (!g) return false
+    state.graph = g
+    reheat(0.5)
+    return true
+  } catch {
+    return false
+  }
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(
+  () => state.graph,
+  () => {
+    // 未命名的临时节点不落盘，避免刷新后残留空节点
+    if (state.editing?.isNew) return
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, serializeGraph(state.graph))
+      } catch {
+        // 存储满 / 隐私模式：静默忽略，避免打断编辑
+      }
+    }, 400)
+  },
+  { deep: true },
+)
+
+export function downloadJSON(): void {
+  const blob = new Blob([serializeGraph(state.graph)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `charta-${new Date().toISOString().slice(0, 10)}.json`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+export function importJSON(text: string): boolean {
+  const g = parseGraphJSON(text)
+  if (!g) return false
+  state.graph = g
+  state.selection = []
+  state.editing = null
+  state.history = H.emptyHistory()
+  vel = new Map()
+  reheat()
+  return true
+}
+
+export function resetGraph(): void {
+  state.graph = G.emptyGraph()
+  state.selection = []
+  state.editing = null
+  state.history = H.emptyHistory()
+  vel = new Map()
+  alpha = 0
+}
