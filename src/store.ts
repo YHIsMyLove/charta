@@ -3,7 +3,6 @@ import * as G from './lib/graph'
 import * as H from './lib/history'
 import { stepLayout } from './lib/layout'
 import { toWorld } from './lib/viewport'
-import { parseMermaid, mergeParsed, toMermaid } from './lib/mermaid'
 import { parseGraphJSON, serializeGraph } from './lib/io'
 import type { Camera, Graph, GraphEdge, GraphNode, Vec } from './lib/types'
 
@@ -219,19 +218,6 @@ export function redo(): void {
   pruneSelection()
   reheat(0.5)
 }
-
-// ---------- Mermaid ----------
-
-export function applyMermaid(text: string): number {
-  const parsed = parseMermaid(text)
-  if (!parsed.nodes.length) return 0
-  const center = state.graph.nodes.length ? G.centroid(state.graph) : { x: 0, y: 0 }
-  commit((g) => mergeParsed(g, parsed, center))
-  state.selection = []
-  return parsed.nodes.length
-}
-
-export const exportMermaid = (): string => toMermaid(state.graph)
 
 // ---------- 持久化 ----------
 

@@ -1,10 +1,14 @@
 import type { Graph, GraphEdge, GraphNode } from './types'
-import { newId } from './graph'
+import { degreeOf, newId } from './graph'
+import { radiusOf } from './layout'
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 
+/** r 是只读的展示字段：由度数推导，导入时忽略并重新计算 */
 export function serializeGraph(g: Graph): string {
-  return JSON.stringify({ version: 1, nodes: g.nodes, edges: g.edges }, null, 2)
+  const deg = degreeOf(g)
+  const nodes = g.nodes.map((n) => ({ ...n, r: radiusOf(deg.get(n.id) ?? 0) }))
+  return JSON.stringify({ version: 1, nodes, edges: g.edges }, null, 2)
 }
 
 /** 信任边界：外部 JSON 一律校验、清洗，非法边直接丢弃 */

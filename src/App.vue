@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import GraphCanvas from './components/GraphCanvas.vue'
-import MermaidPanel from './components/MermaidPanel.vue'
+import JsonPanel from './components/JsonPanel.vue'
 import {
   copySelection,
   createChainChild,
@@ -110,7 +110,7 @@ onBeforeUnmount(() => {
         :class="state.panel ? 'text-[#9d8cff]' : ''"
         @click="state.panel = !state.panel"
       >
-        Mermaid
+        Chat
       </button>
     </header>
 
@@ -122,7 +122,7 @@ onBeforeUnmount(() => {
       @change="onFile"
     />
 
-    <MermaidPanel v-if="state.panel" @close="state.panel = false" @notify="flash" />
+    <JsonPanel v-if="state.panel" @close="state.panel = false" @notify="flash" />
 
     <Transition name="fade">
       <div

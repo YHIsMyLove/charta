@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { normalizeGraph, parseGraphJSON, serializeGraph } from '../src/lib/io'
 import { addEdge, addNode, createNode, emptyGraph } from '../src/lib/graph'
+import { radiusOf } from '../src/lib/layout'
 import type { Graph } from '../src/lib/types'
 
 describe('io', () => {
@@ -34,6 +35,18 @@ describe('io', () => {
       edges: [],
     })!
     expect(g.nodes.map((n) => n.id)).toEqual(['a'])
+  })
+
+  test('序列化包含由度数推导的半径 r，导入时忽略', () => {
+    let g: Graph = emptyGraph()
+    g = addNode(g, createNode(0, 0, 'A', 'a'))
+    g = addNode(g, createNode(0, 0, 'B', 'b'))
+    g = addEdge(g, 'a', 'b', 'e1')
+
+    const raw = JSON.parse(serializeGraph(g))
+    expect(raw.nodes.find((n: { id: string }) => n.id === 'a').r).toBe(radiusOf(1))
+    const back = parseGraphJSON(serializeGraph(g))!
+    expect('r' in back.nodes[0]).toBe(false)
   })
 
   test('序列化 → 解析往返', () => {
