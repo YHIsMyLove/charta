@@ -104,7 +104,7 @@ dist/assets/index-3l-CJCnT.js   102.08 kB │ gzip: 39.38 kB
   - `bd44c7e feat: 右下角全局预览小地图，点击定位视口`
 - exe：
   - 路径 `C:\Users\soeaz\orca\workspaces\Charta\charta-ring\release\charta.exe`
-  - 大小 110.1 MB（115,488,xxx 字节）
+  - 大小 110.1 MB（115,492,864 字节）
   - 时间 2026-12-12 17:08:56
   - SHA256 `4eae80f752f7e4a99bd3ac25a11615a2d9a3beacd95613b3037d53ca8051a8fb`
   - `--no-open` 启动首页 HTTP 200，验证后已停止进程、3210 端口已释放
