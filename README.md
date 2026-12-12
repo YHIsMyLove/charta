@@ -2,13 +2,15 @@
 
 # Charta
 
-A minimal knowledge-graph mind map: infinite canvas, force-directed auto layout. Nodes are ideas, edges are relationships. Everything stays in your browser — no account, no backend, no network requests.
+A minimal knowledge-graph mind map: infinite canvas, force-directed and radial auto layout. Nodes are ideas, edges are relationships. Everything stays in your browser — no account, no backend, no network requests.
 
 Repository: <https://github.com/YHIsMyLove/charta>
 
 ## What it is
 
 Think on a canvas you can pan and zoom. Double-click empty space or press `Tab` to create a node, drag with the right mouse button from one node to another to connect them, and the graph settles into place with a force simulation.
+
+Branching follows a tree: a node's children are placed evenly on a ring around it (`360°/N`, starting due east, counter-clockwise). A child that has children of its own is pushed outward along the root→child direction as its BFS depth grows, so branches spread away from the root and never pile up on top of each other.
 
 Graphs are stored as a tiny plain-text DSL in `.charta` files. The **Chat** panel on the right shows the current graph as DSL text: edit it and press **Apply** to rebuild the graph, copy it, or export it.
 
@@ -53,7 +55,7 @@ bun run package:win
 
 ## DSL
 
-A graph is described by a Mermaid-style plain-text DSL. Coordinates are computed by the force layout at runtime and are never written to the file.
+A graph is described by a Mermaid-style plain-text DSL. Coordinates are computed by the layout at runtime and are never written to the file.
 
 ```text
 graph LR
@@ -92,12 +94,12 @@ Rules:
 | `Ctrl/Cmd + A` | Select all |
 | `Enter` / `Esc` while naming | Confirm / cancel; `Tab` confirms and extends |
 
-Node radius grows with degree: `16 + √degree × 6`. Layout is a continuously decaying force simulation that stops once it settles.
+Node radius grows with degree: `16 + √degree × 6`. A newly opened graph is laid out by a continuously decaying force simulation that stops once it settles. Structural edits (adding a child, renaming, deleting) instead re-run a radial layout on the affected component: children share a ring around their parent with a radius large enough that siblings never overlap, and any child that has children is pushed out to `R₀ × (1 + 1.1 × depth)` from the root.
 
 ## Files and persistence
 
 - Toolbar **Save** downloads `charta-YYYY-MM-DD.charta`.
-- Toolbar **Open** imports a `.charta` text file, replacing the current graph. Coordinates are recomputed by the force layout.
+- Toolbar **Open** imports a `.charta` text file, replacing the current graph. Coordinates are recomputed by the layout.
 - **Chat** panel: view and edit the DSL live, **Apply**, **Copy DSL**, **Export file**.
 - The graph is written to `localStorage` (key `charta.dsl.v1`) 400 ms after it changes, and restored on reload. Nameless draft nodes are never persisted.
 - Older builds stored data under `localStorage` key `charta.graph.v1`. The current version neither reads nor migrates it, so that data is invisible after upgrade. Before release, confirm no user still depends on it — otherwise ship a one-time migration or an in-app notice.
