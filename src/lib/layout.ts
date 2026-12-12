@@ -1,16 +1,10 @@
 import type { Graph, GraphNode } from './types'
-import { degreeOf } from './graph'
+import { nodeExtent } from './node-shape'
 
-export const MIN_RADIUS = 16
-
-/** 节点半径随连接数增长，孤立节点保持最小值 */
-export function radiusOf(degree: number): number {
-  return MIN_RADIUS + Math.sqrt(Math.max(0, degree)) * 6
-}
-
-const REPULSION = 5200
-const COLLISION_GAP = 14
-const LINK_REST = 110
+/** 布局参数：节点尺寸由文字框外接圆决定，斥力/间距需随之放大 */
+const REPULSION = 9000
+const COLLISION_GAP = 28
+const LINK_REST = 130
 const LINK_STRENGTH = 0.05
 const CENTER_STRENGTH = 0.0015
 const DAMPING = 0.82
@@ -32,8 +26,7 @@ interface Vec2 {
  */
 export function stepLayout(g: Graph, vel: Map<string, Vec2>, alpha: number): LayoutResult {
   const nodes = g.nodes.map((n) => ({ ...n }))
-  const deg = degreeOf(g)
-  const radius = (n: GraphNode): number => radiusOf(deg.get(n.id) ?? 0)
+  const extent = new Map(nodes.map((n) => [n.id, nodeExtent(n.label)] as const))
 
   const v = new Map<string, Vec2>()
   for (const n of nodes) {
@@ -59,7 +52,7 @@ export function stepLayout(g: Graph, vel: Map<string, Vec2>, alpha: number): Lay
       const d = Math.sqrt(d2)
       const ux = dx / d
       const uy = dy / d
-      const minDist = radius(a) + radius(b) + COLLISION_GAP
+      const minDist = extent.get(a.id)! + extent.get(b.id)! + COLLISION_GAP
       let f = (REPULSION / d2) * alpha
       if (d < minDist) f += (minDist - d) * 0.5
       const va = v.get(a.id)!
@@ -79,7 +72,7 @@ export function stepLayout(g: Graph, vel: Map<string, Vec2>, alpha: number): Lay
     const dx = b.x - a.x
     const dy = b.y - a.y
     const d = Math.hypot(dx, dy) || 0.01
-    const rest = radius(a) + radius(b) + LINK_REST
+    const rest = extent.get(a.id)! + extent.get(b.id)! + LINK_REST
     const f = (d - rest) * LINK_STRENGTH * alpha
     const ux = dx / d
     const uy = dy / d

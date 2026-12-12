@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { degreeOf } from '../lib/graph'
-import { radiusOf } from '../lib/layout'
+import {
+  NODE_STYLE,
+  hoverSet,
+  nodeBox,
+  planLabels,
+  primaryIds,
+  rectEdgePoint,
+} from '../lib/node-shape'
+import type { NodeBox } from '../lib/node-shape'
 import { toScreen, toWorld, zoomAt } from '../lib/viewport'
 import type { GraphNode, Vec } from '../lib/types'
 import {
@@ -21,10 +29,34 @@ import {
 const root = ref<HTMLDivElement | null>(null)
 const editInput = ref<HTMLInputElement | null>(null)
 const panning = ref(false)
+const hoverId = ref<string | null>(null)
 
 const deg = computed(() => degreeOf(state.graph))
 const nodeMap = computed(() => new Map(state.graph.nodes.map((n) => [n.id, n] as const)))
-const nodeRadius = (n: GraphNode): number => radiusOf(deg.value.get(n.id) ?? 0)
+const boxes = computed(
+  () => new Map(state.graph.nodes.map((n) => [n.id, nodeBox(n.label)] as const)),
+)
+const hover = computed(() => hoverSet(state.graph, hoverId.value))
+const primary = computed(() => primaryIds(state.graph, state.selection))
+
+const labelPlan = computed(() =>
+  planLabels(
+    state.graph.nodes.map((n) => {
+      const b = boxes.value.get(n.id)!
+      return {
+        id: n.id,
+        x: n.x,
+        y: n.y,
+        width: b.width,
+        height: b.height,
+        primary: primary.value.has(n.id),
+        priority: deg.value.get(n.id) ?? 0,
+      }
+    }),
+    state.camera,
+    hover.value.nodes,
+  ),
+)
 
 type Drag =
   | { kind: 'pan'; start: Vec; cam: Vec; button: number; moved: boolean }
@@ -94,6 +126,7 @@ function onPointerMove(e: PointerEvent): void {
   const screen = rel(e)
   const world = toWorld(screen, state.camera)
   state.pointer = world
+  if (!drag) hoverId.value = nodeAtScreen(e.clientX, e.clientY)
   if (!drag) return
 
   if (drag.kind === 'pan') {
@@ -142,6 +175,10 @@ function onPointerCancel(): void {
   state.connectTarget = null
 }
 
+function onPointerLeave(): void {
+  if (!drag) hoverId.value = null
+}
+
 function onNodeDblclick(e: MouseEvent, node: GraphNode): void {
   e.stopPropagation()
   beginRename(node.id)
@@ -164,7 +201,12 @@ const editStyle = computed(() => {
   const n = editingNode.value
   if (!n) return {}
   const s = toScreen(n, state.camera)
-  return { left: `${s.x}px`, top: `${s.y}px` }
+  const b = boxes.value.get(n.id)!
+  return {
+    left: `${s.x}px`,
+    top: `${s.y}px`,
+    width: `${Math.max(120, b.width * state.camera.k + 24)}px`,
+  }
 })
 
 watch(
@@ -197,47 +239,57 @@ function onEditBlur(): void {
 
 // ---------- 绘制 ----------
 
-const curves = computed(() =>
-  state.graph.edges
+const curves = computed(() => {
+  const hovering = hoverId.value !== null
+  return state.graph.edges
     .map((e) => {
       const a = nodeMap.value.get(e.source)
       const b = nodeMap.value.get(e.target)
       if (!a || !b) return null
-      const ra = nodeRadius(a)
-      const rb = nodeRadius(b)
-      const dx = b.x - a.x
-      const dy = b.y - a.y
+      const ba = boxes.value.get(a.id)!
+      const bb = boxes.value.get(b.id)!
+      const s = rectEdgePoint(a, ba.width, ba.height, b)
+      const t = rectEdgePoint(b, bb.width, bb.height, a)
+      const dx = t.x - s.x
+      const dy = t.y - s.y
       const d = Math.hypot(dx, dy) || 1
       const ux = dx / d
       const uy = dy / d
-      const sx = a.x + ux * ra
-      const sy = a.y + uy * ra
-      const ex = b.x - ux * rb
-      const ey = b.y - uy * rb
       const bow = Math.min(40, d * 0.12)
-      const mx = (sx + ex) / 2 - uy * bow
-      const my = (sy + ey) / 2 + ux * bow
-      return { id: e.id, d: `M${sx},${sy} Q${mx},${my} ${ex},${ey}` }
+      const mx = (s.x + t.x) / 2 - uy * bow
+      const my = (s.y + t.y) / 2 + ux * bow
+      const active = hovering && hover.value.edges.has(e.id)
+      return { id: e.id, d: `M${s.x},${s.y} Q${mx},${my} ${t.x},${t.y}`, active, dim: hovering && !active }
     })
-    .filter((c): c is { id: string; d: string } => c !== null),
-)
+    .filter((c): c is { id: string; d: string; active: boolean; dim: boolean } => c !== null)
+})
 
 const connectPath = computed(() => {
   const c = state.connect
   if (!c) return ''
   const a = nodeMap.value.get(c.from)
   if (!a) return ''
-  const ra = nodeRadius(a)
-  const dx = c.to.x - a.x
-  const dy = c.to.y - a.y
+  const box = boxes.value.get(a.id)!
+  const s = rectEdgePoint(a, box.width, box.height, c.to)
+  const dx = c.to.x - s.x
+  const dy = c.to.y - s.y
   const d = Math.hypot(dx, dy) || 1
-  const sx = a.x + (dx / d) * ra
-  const sy = a.y + (dy / d) * ra
   const bow = Math.min(40, d * 0.12)
-  const mx = (sx + c.to.x) / 2 - (dy / d) * bow
-  const my = (sy + c.to.y) / 2 + (dx / d) * bow
-  return `M${sx},${sy} Q${mx},${my} ${c.to.x},${c.to.y}`
+  const mx = (s.x + c.to.x) / 2 - (dy / d) * bow
+  const my = (s.y + c.to.y) / 2 + (dx / d) * bow
+  return `M${s.x},${s.y} Q${mx},${my} ${c.to.x},${c.to.y}`
 })
+
+const boxOf = (id: string): NodeBox => boxes.value.get(id)!
+const isHot = (id: string): boolean => hoverId.value === id
+const isNeighbor = (id: string): boolean => hover.value.nodes.has(id) && !isHot(id)
+const nodeFill = (id: string): string =>
+  isSelected(id) ? '#2b2748' : hover.value.nodes.has(id) ? '#232036' : '#1c1c2b'
+const nodeStroke = (id: string): string =>
+  isSelected(id) || isHot(id) ? '#8b7cff' : isNeighbor(id) ? '#6f63b8' : '#3a3c52'
+const nodeStrokeWidth = (id: string): number => (isSelected(id) || isHot(id) ? 2.5 : 1.5)
+const textFill = (id: string): string =>
+  hover.value.nodes.has(id) ? 'rgba(240,240,250,0.95)' : 'rgba(230,231,240,0.78)'
 </script>
 
 <template>
@@ -249,6 +301,7 @@ const connectPath = computed(() => {
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
     @pointercancel="onPointerCancel"
+    @pointerleave="onPointerLeave"
     @dblclick="onBackgroundDblclick"
     @wheel.prevent="onWheel"
     @mousedown="onMouseDown"
@@ -261,8 +314,9 @@ const connectPath = computed(() => {
           :key="c.id"
           :d="c.d"
           fill="none"
-          stroke="#3a3c55"
-          stroke-width="1.5"
+          :stroke="c.active ? '#8b7cff' : '#3a3c55'"
+          :stroke-width="c.active ? 2 : 1.5"
+          :opacity="c.dim ? 0.12 : 1"
           pointer-events="none"
         />
         <path
@@ -281,30 +335,48 @@ const connectPath = computed(() => {
           :data-node-id="n.id"
           :transform="`translate(${n.x} ${n.y})`"
           class="cursor-grab"
+          :opacity="hoverId === null || hover.nodes.has(n.id) ? 1 : 0.18"
           @dblclick.stop="onNodeDblclick($event, n)"
         >
-          <circle
+          <title>{{ n.label }}</title>
+          <rect
             v-if="state.connectTarget === n.id"
-            :r="nodeRadius(n) + 6"
+            :x="-(boxOf(n.id).width / 2 + 5)"
+            :y="-(boxOf(n.id).height / 2 + 5)"
+            :width="boxOf(n.id).width + 10"
+            :height="boxOf(n.id).height + 10"
+            :rx="boxOf(n.id).rx + 5"
             fill="none"
             stroke="#8b7cff"
             stroke-width="2"
             opacity="0.7"
           />
-          <circle
-            :r="nodeRadius(n)"
-            :fill="isSelected(n.id) ? '#2b2748' : '#1c1c2b'"
-            :stroke="isSelected(n.id) ? '#8b7cff' : '#3a3c52'"
-            :stroke-width="isSelected(n.id) ? 2.5 : 1.5"
+          <rect
+            :x="-boxOf(n.id).width / 2"
+            :y="-boxOf(n.id).height / 2"
+            :width="boxOf(n.id).width"
+            :height="boxOf(n.id).height"
+            :rx="boxOf(n.id).rx"
+            :fill="nodeFill(n.id)"
+            :stroke="nodeStroke(n.id)"
+            :stroke-width="nodeStrokeWidth(n.id)"
           />
           <text
-            v-if="n.label"
-            :y="nodeRadius(n) + 17"
+            v-if="n.label && labelPlan.visible.has(n.id)"
             text-anchor="middle"
-            fill="rgba(230,231,240,0.72)"
-            style="font-size: 12px"
+            dominant-baseline="central"
+            :fill="textFill(n.id)"
+            :style="{ fontSize: `${NODE_STYLE.fontSize}px` }"
+            pointer-events="none"
           >
-            {{ n.label }}
+            <tspan
+              v-for="(line, i) in boxOf(n.id).lines"
+              :key="i"
+              x="0"
+              :y="(i - (boxOf(n.id).lines.length - 1) / 2) * NODE_STYLE.lineHeight"
+            >
+              {{ line }}
+            </tspan>
           </text>
         </g>
       </g>

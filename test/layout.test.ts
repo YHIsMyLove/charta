@@ -1,15 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { MIN_RADIUS, radiusOf, stepLayout } from '../src/lib/layout'
+import { stepLayout } from '../src/lib/layout'
+import { nodeExtent } from '../src/lib/node-shape'
 import { addEdge, addNode, createNode, emptyGraph } from '../src/lib/graph'
 import type { Graph, Vec } from '../src/lib/types'
 
 describe('layout', () => {
-  test('孤立节点半径最小，度数越高越大', () => {
-    expect(radiusOf(0)).toBe(MIN_RADIUS)
-    expect(radiusOf(1)).toBeGreaterThan(radiusOf(0))
-    expect(radiusOf(9)).toBeGreaterThan(radiusOf(1))
-  })
-
   test('pinned 节点保持不动', () => {
     let g: Graph = emptyGraph()
     g = addNode(g, { ...createNode(10, 10, 'A', 'a'), pinned: true })
@@ -58,7 +53,7 @@ describe('layout', () => {
       alpha *= 0.97
     }
     const d = Math.hypot(nodes[0].x - nodes[1].x, nodes[0].y - nodes[1].y)
-    expect(d).toBeGreaterThan(2 * MIN_RADIUS)
+    expect(d).toBeGreaterThan(nodeExtent('A') + nodeExtent('B'))
     expect(d).toBeLessThan(400)
   })
 })
