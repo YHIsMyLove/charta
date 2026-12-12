@@ -1,0 +1,66 @@
+# Charta 运行时调用链：一次用户操作如何穿过 UI、store 与纯函数库
+# 图类型：调用链 / 数据流（模块清单见 charta-self.charta）
+
+toolbar[App.vue · 工具栏]
+canvas[GraphCanvas · 画布]
+panel[DslPanel · Chat]
+editor[命名输入框]
+
+create[双击空白 · 新建]
+confirm[Enter · 确认]
+connect[右键拖拽 · 连线]
+rename[F2 · 重命名]
+del[Delete · 删除]
+copy[Ctrl+C/V · 复制]
+undo[Ctrl+Z/Y · 撤销]
+zoom[滚轮 · 缩放]
+import[打开文件 · 导入]
+apply[Chat · 应用]
+export[保存 · 导出]
+
+store[store.ts · 命令]
+graph[graph.ts · 纯函数]
+layout[layout.ts · 布局]
+viewport[viewport.ts · 坐标]
+history[history.ts · 快照]
+dsl[dsl.ts · 解析]
+io[io.ts · 命名]
+types[types.ts · 类型]
+
+storage[localStorage]
+download[下载 / 剪贴板]
+
+canvas --- create
+canvas --- connect
+canvas --- rename
+canvas --- del
+canvas --- copy
+canvas --- zoom
+editor --- confirm
+toolbar --- import
+toolbar --- export
+panel --- apply
+create --- store
+confirm --- store
+connect --- store
+rename --- store
+del --- store
+copy --- store
+undo --- store
+import --- store
+apply --- store
+export --- store
+store --- graph
+store --- layout
+store --- history
+store --- viewport
+store --- dsl
+store --- io
+store --- storage
+store --- download
+graph --- types
+history --- graph
+dsl --- types
+layout --- graph
+viewport --- types
+copy --- download

@@ -1,11 +1,98 @@
 ---
 name: charta
-description: 从零实现 Charta 这类知识图谱式思维导图（Vue 3 + TypeScript + Vite + Tailwind + Bun）：无限 SVG 画布、力导向布局、右键拖拽连线、可查看可编辑的 DSL 面板、localStorage 持久化。当用户要做节点-连线思维导图、知识图谱画布，或在本仓库上继续扩展时使用。
+description: 用 Charta 的 .charta 纯文本 DSL 画节点-连线知识图谱（自然语言 → DSL → 导入可视化），或在本仓库从零实现同类无限画布思维导图（Vue 3 + TypeScript + Vite + Tailwind + Bun）。当用户要画知识图谱/思维导图、生成 .charta 文件，或扩展本仓库时使用。
 ---
 
 # Charta：知识图谱式思维导图
 
-用它从零搭一个「节点即想法、连线即关系」的无限画布应用。本文件中的常量、命令和路径均取自本仓库真实实现，可直接照做。
+用它从零搭一个「节点即想法、连线即关系」的无限画布应用，或直接用它的 `.charta` DSL 画图。本文件中的常量、命令和路径均取自本仓库真实实现，可直接照做。
+
+## 0. 用它画图（日常用法）
+
+### 能力边界
+
+- 能做：把自然语言、要点列表或已有 DSL 变成/改成 `.charta` 文本；产物可被 Charta 的 **打开**（选文件）或 **Chat → 应用**（粘贴）直接导入。
+- 不做：布局、颜色、样式、分组、子图、有向边、权重、图片。坐标由应用运行时力导向计算；DSL 里写坐标/样式会被当作非法行，整份不应用。
+- 规模：建议单图 ≤ 200 节点，再大布局慢且屏幕读不清。
+
+### 怎么触发
+
+在能读到本 skill 的 agent 里直接说：
+
+- 「用 charta 把这份需求画成知识图谱，存成 `examples/foo.charta`」
+- 「把 `examples/charta-self.charta` 里的 storage 节点删掉，再补一个部署节点」
+- 「根据这段代码的调用关系画图」
+
+触发词：`charta`、`.charta`、知识图谱、节点连线思维导图。
+
+### 输入
+
+1. 自然语言 / 要点列表（首选）：由模型抽取节点与关系。
+2. 已有 `.charta` 文本（增量修改）：保持已有 id 与行序，只做最小 diff，不要顺手重排。
+3. JSON：应用**不读 JSON**。上游只能给 JSON 时，按下面的形状取数据转成 DSL 再导入，不要把 JSON 当最终产物：
+
+   ```json
+   { "nodes": [{ "id": "store", "label": "store.ts · 命令" }],
+     "edges": [{ "source": "store", "target": "graph" }] }
+   ```
+
+   对应两行：`store[store.ts · 命令]` 与 `store --- graph`。
+
+### 输出
+
+唯一产物是 UTF-8 纯文本 `.charta`：
+
+```text
+graph LR
+store[store.ts · 命令]
+graph[graph.ts · 纯函数]
+store --- graph
+```
+
+应用里 **保存 / 导出文件** 得到的也是这个格式（`charta-YYYY-MM-DD.charta`），不是 JSON；坐标与 `pinned` 不落盘。
+
+### 写 DSL 的硬规则
+
+- id 不能含空格、`[`、`]`、`#`；中文、空格与标点放进方括号标签。
+- 一行一个节点或一条边；`#` 开头是注释；空行、CRLF 都可以。
+- 只写 `id` 时标签等于 id；只写 `[标签]` 会按首次出现顺序分配 `n1`、`n2`… 稳定 id，同一标签复用同一节点。
+- 重复 id 合并（后声明的标签生效），重复边去重，自环忽略。
+- 标签内允许出现 `]`，解析器贪婪匹配到行尾最后一个 `]`；别让标签以 `]` 结尾。
+
+### 三个例子
+
+1. **提示词 → DSL → 效果**
+   提示词：「用 charta 画登录流程：浏览器 → Vue 登录页 → `/api/login` → 用户表，成功后签发 JWT」
+
+   ```text
+   graph LR
+   browser[浏览器]
+   login[Vue 登录页]
+   api[/api/login]
+   db[用户表]
+   jwt[JWT]
+   browser --- login
+   login --- api
+   api --- db
+   api --- jwt
+   ```
+
+   导入后：5 节点 / 4 条无向边，圆环初始位置，随后力导向自动排布。
+
+2. **在现有图上增量修改**
+   提示词：「给 `examples/charta-self.charta` 的 storage 节点再加一条到 layout 的线」
+   只在文件末尾追加 `storage --- layout`，其余行原样保留；导入后节点数不变、边数 +1。
+
+3. **仓库内真实样例**
+   `examples/charta-project-map.charta`：Charta 运行时调用链（25 节点 / 34 边，从画布与工具栏操作穿过 store 到 lib 纯函数、localStorage 与下载）。用 **打开** 导入即可复现；渲染图 `docs/charta-project-map.png` 由 `bun run scripts/render-map.ts` 生成。
+
+### 限制与注意事项
+
+- 解析器不抛异常：返回带行号的 `errors`，有错误时 UI 不应用。生成后自查方括号配对与 id 合法性。
+- 无向图：`---` 是唯一关系；没有箭头、权重、分组、样式。
+- **打开** 文件会替换整张图，**应用** 会重建当前图；坐标每次重算，不要承诺“节点位置不变”。
+- 持久化只在浏览器 `localStorage`（键 `charta.dsl.v1`）。交付时让用户导出 `.charta` 文件，不要依赖缓存。
+- 桌面版 exe 与网页版认同一种 `.charta`，没有额外格式。
 
 ## 1. 技术栈与脚手架
 

@@ -38,6 +38,19 @@ bun run preview  # 预览构建产物
 
 要求：Bun ≥ 1.1。
 
+## 桌面版（Windows）
+
+网页版保持不变；桌面版就是把同一份构建产物打包成一个 exe。
+
+```bash
+bun run package:win
+```
+
+- 产物：`release/charta.exe`（约 110 MB，内嵌 Bun 运行时与整个 `dist/`，无需额外文件）。
+- 双击即用：离线在 `http://127.0.0.1:3210` 提供页面并自动打开默认浏览器；关闭控制台窗口即退出。
+- 端口固定，`localStorage`（你保存的图）才会稳定落在同一 origin。端口被占用时直接打开该地址，视为已有实例在运行。
+- exe 本身不依赖任何运行环境；只有打包那台机器需要 Bun。
+
 ## DSL
 
 图谱以 Mermaid 风格的极简纯文本 DSL 描述。坐标由力导向布局在运行时计算，不写入文件。
@@ -93,6 +106,7 @@ B --- C[节点三]
 ## 示例图谱
 
 - `examples/charta-self.charta`：Charta 自身的模块、职责与数据流图谱（14 节点 / 25 连线）。启动应用后点 **打开** 选择该文件即可查看。
+- `examples/charta-project-map.charta`：运行时调用链，从画布/工具栏操作穿过 `store.ts` 一直到 `lib/` 纯函数、`localStorage` 与下载（25 节点 / 34 连线）。渲染图见 `docs/charta-project-map.png`，用 `bun run scripts/render-map.ts` 重新生成。
 
 ## 安装 AI Skill
 

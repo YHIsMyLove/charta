@@ -1,5 +1,8 @@
 node_modules
 dist
+release
+scripts/assets.generated.ts
+docs/*.svg
 *.local
 .env
 .env.*

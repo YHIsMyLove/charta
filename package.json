@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "bun test"
+    "test": "bun test",
+    "package:win": "bun run scripts/package-win.ts"
   },
   "dependencies": {
     "vue": "^3.5.47"

@@ -38,6 +38,19 @@ bun run preview  # preview the build
 
 Requires Bun ≥ 1.1.
 
+## Desktop app (Windows)
+
+The web build is unchanged; the desktop app is the same build packaged as one executable.
+
+```bash
+bun run package:win
+```
+
+- Output: `release/charta.exe` (~110 MB — Bun runtime and the whole `dist/` are embedded, nothing else to ship).
+- Double-click it: it serves the app offline at `http://127.0.0.1:3210` and opens your default browser. Close the console window to quit.
+- The port is fixed so `localStorage` (your saved graph) stays on one origin. If the port is already in use, the exe just opens that address, assuming an earlier instance is running.
+- The exe needs nothing installed. Only packaging requires Bun.
+
 ## DSL
 
 A graph is described by a Mermaid-style plain-text DSL. Coordinates are computed by the force layout at runtime and are never written to the file.
@@ -93,6 +106,7 @@ Node radius grows with degree: `16 + √degree × 6`. Layout is a continuously d
 ## Examples
 
 - `examples/charta-self.charta` — a graph of Charta's own modules, responsibilities and data flow (14 nodes / 25 edges). Start the app, click **Open** and pick the file.
+- `examples/charta-project-map.charta` — the runtime call chain from canvas/toolbar actions through `store.ts` down to the pure `lib/` functions, `localStorage` and download (25 nodes / 34 edges). Rendered copy: `docs/charta-project-map.png`; regenerate with `bun run scripts/render-map.ts`.
 
 ## AI skill
 
