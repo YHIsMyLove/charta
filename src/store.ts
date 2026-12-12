@@ -87,7 +87,7 @@ export function pruneSelection(): void {
 
 // ---------- 节点编辑 ----------
 
-export function beginNewNode(pos: Vec, connectFrom?: string): void {
+export function beginNewNode(pos: Vec, connectFrom?: string): string {
   pendingBefore = G.cloneGraph(state.graph)
   // 命名期间钉住新节点，避免力导向把它从视口中央拉走
   const node: GraphNode = { ...G.createNode(pos.x, pos.y, ''), pinned: true }
@@ -100,6 +100,7 @@ export function beginNewNode(pos: Vec, connectFrom?: string): void {
   state.selection = [node.id]
   state.editing = { nodeId: node.id, draft: '', isNew: true }
   reheat()
+  return node.id
 }
 
 export function beginRename(id: string): void {
@@ -157,11 +158,15 @@ export function cancelEditing(): void {
 export function createChainChild(): boolean {
   const parentId = state.selection[state.selection.length - 1]
   const parent = state.graph.nodes.find((n) => n.id === parentId)
-  const center = toWorld(
-    { x: window.innerWidth / 2, y: window.innerHeight / 2 },
-    state.camera,
-  )
-  beginNewNode(center, parent?.id)
+  const screen = { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+  const id = beginNewNode(toWorld(screen, state.camera), parent?.id)
+  // 环形布局会把新节点摆到父节点周围，平移视口把它拉回屏幕中央
+  const node = state.graph.nodes.find((n) => n.id === id)!
+  state.camera = {
+    ...state.camera,
+    x: screen.x - node.x * state.camera.k,
+    y: screen.y - node.y * state.camera.k,
+  }
   return true
 }
 
