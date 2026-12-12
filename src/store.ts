@@ -1,7 +1,7 @@
 import { reactive, watch } from 'vue'
 import * as G from './lib/graph'
 import * as H from './lib/history'
-import { stepLayout } from './lib/layout'
+import { arrangeChildren, neighborIds, stepLayout } from './lib/layout'
 import { toWorld } from './lib/viewport'
 import { parseDSL, serializeDSL } from './lib/dsl'
 import type { DslError } from './lib/dsl'
@@ -92,7 +92,11 @@ export function beginNewNode(pos: Vec, connectFrom?: string): void {
   // 命名期间钉住新节点，避免力导向把它从视口中央拉走
   const node: GraphNode = { ...G.createNode(pos.x, pos.y, ''), pinned: true }
   state.graph = G.addNode(state.graph, node)
-  if (connectFrom) state.graph = G.addEdge(state.graph, connectFrom, node.id)
+  if (connectFrom) {
+    state.graph = G.addEdge(state.graph, connectFrom, node.id)
+    // 新节点直接落到父节点的环上，命名期间保持不动
+    state.graph = arrangeChildren(state.graph, connectFrom)
+  }
   state.selection = [node.id]
   state.editing = { nodeId: node.id, draft: '', isNew: true }
   reheat()
@@ -123,8 +127,12 @@ export function confirmEditing(): void {
     }
   }
   state.graph = G.renameNode(state.graph, ed.nodeId, label)
-  // 命名完成，放开新节点，交给力导向布局
-  if (ed.isNew) state.graph = G.setNodePinned(state.graph, ed.nodeId, false)
+  if (ed.isNew) {
+    // 命名完成，放开新节点，并用真实文字尺寸重算父节点的环
+    state.graph = G.setNodePinned(state.graph, ed.nodeId, false)
+    const parentId = neighborIds(state.graph, ed.nodeId)[0]
+    if (parentId) state.graph = arrangeChildren(state.graph, parentId)
+  }
   if (pendingBefore) pushSnapshot(pendingBefore)
   pendingBefore = null
   state.editing = null
@@ -171,7 +179,17 @@ export function connectNodes(from: string, to: string): void {
 export function deleteSelection(): void {
   if (!state.selection.length) return
   const ids = [...state.selection]
-  commit((g) => G.removeNodes(g, ids))
+  const gone = new Set(ids)
+  // 删除前记下幸存邻居，删完让它们的剩余子节点重新均分
+  const parents = new Set<string>()
+  for (const id of ids) {
+    for (const nb of neighborIds(state.graph, id)) if (!gone.has(nb)) parents.add(nb)
+  }
+  commit((g) => {
+    let next = G.removeNodes(g, ids)
+    for (const parentId of parents) next = arrangeChildren(next, parentId)
+    return next
+  })
   state.selection = []
 }
 

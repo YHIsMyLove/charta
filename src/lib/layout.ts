@@ -3,8 +3,8 @@ import { nodeExtent } from './node-shape'
 
 /** 布局参数：节点尺寸由文字框外接圆决定，斥力/间距需随之放大 */
 const REPULSION = 9000
-const COLLISION_GAP = 28
-const LINK_REST = 130
+export const COLLISION_GAP = 28
+export const LINK_REST = 130
 const LINK_STRENGTH = 0.05
 const CENTER_STRENGTH = 0.0015
 const DAMPING = 0.82
@@ -121,4 +121,71 @@ export function stepLayout(g: Graph, vel: Map<string, Vec2>, alpha: number): Lay
   }
 
   return { nodes, vel: v }
+}
+
+/** 与 id 直接相连的节点 id（无向、去重，按 g.nodes 顺序） */
+export function neighborIds(g: Graph, id: string): string[] {
+  const linked = new Set<string>()
+  for (const e of g.edges) {
+    if (e.source === id) linked.add(e.target)
+    else if (e.target === id) linked.add(e.source)
+  }
+  return g.nodes.filter((n) => linked.has(n.id)).map((n) => n.id)
+}
+
+/**
+ * 环半径：取「连线静止长度」与「子节点互不重叠」的较大值。
+ * scale 预留给按层深放大半径，默认 1 即当前行为。
+ */
+export function ringRadius(
+  parentExtent: number,
+  childExtents: number[],
+  step: number,
+  scale = 1,
+): number {
+  if (!childExtents.length) return 0
+  let r = Math.max(...childExtents.map((e) => parentExtent + e + LINK_REST))
+  if (childExtents.length > 1) {
+    let pair = 0
+    for (let i = 0; i < childExtents.length; i++) {
+      for (let j = i + 1; j < childExtents.length; j++) {
+        pair = Math.max(pair, childExtents[i] + childExtents[j] + COLLISION_GAP)
+      }
+    }
+    r = Math.max(r, pair / (2 * Math.sin(step / 2)))
+  }
+  return r * scale
+}
+
+/**
+ * 把 parentId 的直接子节点按 360°/N 均分到同一圆环：起始角正东 0°，
+ * 屏幕视觉逆时针。纯函数：只改子节点坐标，不修改入参。
+ */
+export function arrangeChildren(g: Graph, parentId: string, scale = 1): Graph {
+  const parent = g.nodes.find((n) => n.id === parentId)
+  if (!parent) return g
+  const kids = neighborIds(g, parentId).map((id) => g.nodes.find((n) => n.id === id)!)
+  const count = kids.length
+  if (!count) return g
+  const step = (2 * Math.PI) / count
+  const r = ringRadius(
+    nodeExtent(parent.label),
+    kids.map((c) => nodeExtent(c.label)),
+    step,
+    scale,
+  )
+
+  const placed = new Map(
+    kids.map((c, i) => [
+      c.id,
+      { x: parent.x + Math.cos(i * step) * r, y: parent.y - Math.sin(i * step) * r },
+    ] as const),
+  )
+  return {
+    ...g,
+    nodes: g.nodes.map((node) => {
+      const at = placed.get(node.id)
+      return at ? { ...node, ...at } : node
+    }),
+  }
 }
