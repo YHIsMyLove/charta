@@ -189,3 +189,112 @@ export function arrangeChildren(g: Graph, parentId: string, scale = 1): Graph {
     }),
   }
 }
+
+export interface BfsTree {
+  /** 到根的边数 */
+  depth: Map<string, number>
+  /** BFS 树上的父节点，根为 null */
+  parent: Map<string, string | null>
+  /** BFS 树上的子节点，按 g.nodes 顺序 */
+  children: Map<string, string[]>
+  /** BFS 访问顺序，根在前 */
+  order: string[]
+}
+
+/** 从 rootId 沿无向边 BFS，非树边忽略；邻居按 g.nodes 顺序访问 */
+export function bfsTree(g: Graph, rootId: string): BfsTree {
+  const tree: BfsTree = {
+    depth: new Map(),
+    parent: new Map(),
+    children: new Map(),
+    order: [],
+  }
+  if (!g.nodes.some((n) => n.id === rootId)) return tree
+  tree.depth.set(rootId, 0)
+  tree.parent.set(rootId, null)
+  tree.children.set(rootId, [])
+  tree.order.push(rootId)
+  for (let i = 0; i < tree.order.length; i++) {
+    const id = tree.order[i]
+    for (const nb of neighborIds(g, id)) {
+      if (tree.depth.has(nb)) continue
+      tree.depth.set(nb, tree.depth.get(id)! + 1)
+      tree.parent.set(nb, id)
+      tree.children.get(id)!.push(nb)
+      tree.children.set(nb, [])
+      tree.order.push(nb)
+    }
+  }
+  return tree
+}
+
+/** 连通分量的根：该分量在 g.nodes 里最靠前的节点 */
+export function componentRoot(g: Graph, id: string): string {
+  const seen = new Set([id])
+  const queue = [id]
+  for (let i = 0; i < queue.length; i++) {
+    for (const nb of neighborIds(g, queue[i])) {
+      if (seen.has(nb)) continue
+      seen.add(nb)
+      queue.push(nb)
+    }
+  }
+  return g.nodes.find((n) => seen.has(n.id))?.id ?? id
+}
+
+/**
+ * 按 BFS 深度放射布局：根不动；每个节点把 BFS 子节点摆到自己的局部环上，
+ * 其中分支节点（有子节点）再沿「根 → 落点」方向推到 r = R0*(1+1.1*depth)。
+ * 外移的节点会被弹簧按 LINK_REST 拉回，因此整分量钉住。
+ * 纯函数：返回新图，只动 rootId 所在分量。
+ */
+export function layoutRadial(g: Graph, rootId: string): Graph {
+  const root = g.nodes.find((n) => n.id === rootId)
+  if (!root) return g
+  const tree = bfsTree(g, rootId)
+  const ext = new Map(g.nodes.map((n) => [n.id, nodeExtent(n.label)] as const))
+  const localR = (id: string): number => {
+    const kids = tree.children.get(id) ?? []
+    if (!kids.length) return 0
+    return ringRadius(
+      ext.get(id)!,
+      kids.map((k) => ext.get(k)!),
+      (2 * Math.PI) / kids.length,
+    )
+  }
+  const r0 = localR(rootId)
+  const at = new Map<string, { x: number; y: number }>([[rootId, { x: root.x, y: root.y }]])
+
+  for (const id of tree.order) {
+    const kids = tree.children.get(id) ?? []
+    if (!kids.length) continue
+    const p = at.get(id)!
+    const r = localR(id)
+    const step = (2 * Math.PI) / kids.length
+    kids.forEach((kid, i) => {
+      let x = p.x + Math.cos(i * step) * r
+      let y = p.y - Math.sin(i * step) * r
+      if ((tree.children.get(kid) ?? []).length) {
+        const d = tree.depth.get(kid)!
+        const target = Math.max(
+          r0 * (1 + 1.1 * d),
+          localR(id) + localR(kid) + COLLISION_GAP,
+        )
+        const dx = x - root.x
+        const dy = y - root.y
+        const len = Math.hypot(dx, dy) || 1
+        x = root.x + (dx / len) * target
+        y = root.y + (dy / len) * target
+      }
+      at.set(kid, { x, y })
+    })
+  }
+
+  return {
+    ...g,
+    nodes: g.nodes.map((node) => {
+      const pos = at.get(node.id)
+      return pos ? { ...node, ...pos, pinned: true } : node
+    }),
+  }
+}

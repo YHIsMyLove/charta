@@ -1,7 +1,7 @@
 import { reactive, watch } from 'vue'
 import * as G from './lib/graph'
 import * as H from './lib/history'
-import { arrangeChildren, neighborIds, stepLayout } from './lib/layout'
+import { componentRoot, layoutRadial, neighborIds, stepLayout } from './lib/layout'
 import { toWorld } from './lib/viewport'
 import { parseDSL, serializeDSL } from './lib/dsl'
 import type { DslError } from './lib/dsl'
@@ -94,8 +94,8 @@ export function beginNewNode(pos: Vec, connectFrom?: string): void {
   state.graph = G.addNode(state.graph, node)
   if (connectFrom) {
     state.graph = G.addEdge(state.graph, connectFrom, node.id)
-    // 新节点直接落到父节点的环上，命名期间保持不动
-    state.graph = arrangeChildren(state.graph, connectFrom)
+    // 新节点直接落到环上并按深度外移，命名期间保持不动
+    state.graph = layoutRadial(state.graph, componentRoot(state.graph, connectFrom))
   }
   state.selection = [node.id]
   state.editing = { nodeId: node.id, draft: '', isNew: true }
@@ -128,10 +128,12 @@ export function confirmEditing(): void {
   }
   state.graph = G.renameNode(state.graph, ed.nodeId, label)
   if (ed.isNew) {
-    // 命名完成，放开新节点，并用真实文字尺寸重算父节点的环
+    // 命名完成，放开新节点，并按真实文字尺寸重排所在分量
     state.graph = G.setNodePinned(state.graph, ed.nodeId, false)
     const parentId = neighborIds(state.graph, ed.nodeId)[0]
-    if (parentId) state.graph = arrangeChildren(state.graph, parentId)
+    if (parentId) {
+      state.graph = layoutRadial(state.graph, componentRoot(state.graph, parentId))
+    }
   }
   if (pendingBefore) pushSnapshot(pendingBefore)
   pendingBefore = null
@@ -187,7 +189,9 @@ export function deleteSelection(): void {
   }
   commit((g) => {
     let next = G.removeNodes(g, ids)
-    for (const parentId of parents) next = arrangeChildren(next, parentId)
+    for (const parentId of parents) {
+      next = layoutRadial(next, componentRoot(next, parentId))
+    }
     return next
   })
   state.selection = []
