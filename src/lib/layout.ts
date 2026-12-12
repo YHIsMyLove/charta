@@ -1,4 +1,5 @@
 import type { Graph, GraphNode } from './types'
+import { degreeOf } from './graph'
 import { nodeExtent } from './node-shape'
 
 /** 布局参数：节点尺寸由文字框外接圆决定，斥力/间距需随之放大 */
@@ -228,7 +229,11 @@ export function bfsTree(g: Graph, rootId: string): BfsTree {
   return tree
 }
 
-/** 连通分量的根：该分量在 g.nodes 里最靠前的节点 */
+/**
+ * 连通分量的主节点：度数最高者（用户心智里的中心）。
+ * 平局时优先调用方给的锚点 id，再按 g.nodes 顺序取最靠前者，保证结果确定。
+ * shortcut: 用度数近似「中心」，星型/树结构够用；稠密图出现多个高度数节点时需改为可指定根
+ */
 export function componentRoot(g: Graph, id: string): string {
   const seen = new Set([id])
   const queue = [id]
@@ -239,7 +244,19 @@ export function componentRoot(g: Graph, id: string): string {
       queue.push(nb)
     }
   }
-  return g.nodes.find((n) => seen.has(n.id))?.id ?? id
+  const deg = degreeOf(g)
+  let root = id
+  let best = -1
+  for (const n of g.nodes) {
+    if (!seen.has(n.id)) continue
+    const d = deg.get(n.id) ?? 0
+    if (d > best) {
+      best = d
+      root = n.id
+    }
+  }
+  // 锚点本身就在最高度数集合里时，尊重用户正在操作的那个节点
+  return (deg.get(id) ?? 0) === best ? id : root
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { bfsTree, COLLISION_GAP, layoutRadial, ringRadius } from '../src/lib/layout'
+import { bfsTree, COLLISION_GAP, componentRoot, layoutRadial, ringRadius } from '../src/lib/layout'
 import { nodeExtent } from '../src/lib/node-shape'
 import { addEdge, addNode, createNode, emptyGraph } from '../src/lib/graph'
 import type { Graph } from '../src/lib/types'
@@ -194,5 +194,81 @@ describe('layoutRadial', () => {
     expect(nodeOf(g, 'other').x).toBe(500)
     expect(nodeOf(g, 'other').y).toBe(500)
     expect(nodeOf(g, 'other').pinned).toBeUndefined()
+  })
+})
+
+/**
+ * 主人截图里的真实图结构：主节点「实景三维&管线项目」与「综合分析」度数同为 4，
+ * 而「管线」最早创建。旧实现取分量里最靠前的节点做根，于是把「综合分析」当成父节点，
+ * 主节点只剩 3 个子节点、4 个邻居全挤在左侧。
+ */
+function screenshotGraph(): Graph {
+  const specs = [
+    ['pipe', '管线'],
+    ['biz', '业务分析'],
+    ['real', '实景三维'],
+    ['synth', '综合分析'],
+    ['survey', '通用测量'],
+    ['general', '通用分析'],
+    ['hub', '实景三维&管线项目'],
+    ['weather', '天气模拟'],
+    ['sim', '模拟仿真'],
+    ['vec', '矢量查询'],
+    ['geo', '几何查询'],
+    ['stat', '查询统计'],
+    ['plan', '辅助规划'],
+  ] as const
+  const links = [
+    ['pipe', 'biz'],
+    ['real', 'biz'],
+    ['biz', 'synth'],
+    ['survey', 'synth'],
+    ['general', 'synth'],
+    ['synth', 'hub'],
+    ['weather', 'sim'],
+    ['sim', 'hub'],
+    ['vec', 'stat'],
+    ['geo', 'stat'],
+    ['stat', 'hub'],
+    ['plan', 'hub'],
+  ] as const
+  let g: Graph = emptyGraph()
+  for (const [id, label] of specs) g = addNode(g, createNode(0, 0, label, id))
+  for (const [a, b] of links) g = addEdge(g, a, b)
+  return g
+}
+
+describe('截图回归：主节点 4 个直接邻居均布在上下左右', () => {
+  const HUB = 'hub'
+  const NEIGHBORS = ['synth', 'sim', 'stat', 'plan']
+
+  test('主节点判定：度数最高，平局时取调用方指定的锚点', () => {
+    const g = screenshotGraph()
+    // 综合分析 与 hub 度数都是 4；锚点在平局集合内时取锚点，而不是最早创建的「管线」
+    expect(componentRoot(g, HUB)).toBe(HUB)
+  })
+
+  test('4 个直接邻居都是 BFS 深度 1，两两夹角 90° 且落在上下左右', () => {
+    const input = screenshotGraph()
+    const root = componentRoot(input, HUB)
+    const g = layoutRadial(input, root)
+    const tree = bfsTree(g, root)
+
+    for (const nb of NEIGHBORS) expect(tree.depth.get(nb)).toBe(1)
+    expect(tree.children.get(root)).toEqual(NEIGHBORS)
+
+    const angles = NEIGHBORS.map((id) => angleOf(g, HUB, id)).sort((a, b) => a - b)
+    // 相邻两个方向夹角 90°，绕一圈正好 360°，即四点均布
+    for (let i = 0; i < angles.length; i++) {
+      const next = i + 1 < angles.length ? angles[i + 1] : angles[0] + 2 * Math.PI
+      expect(next - angles[i]).toBeCloseTo(Math.PI / 2, 6)
+      // 每个方向都落在坐标轴上：正东 / 正北 / 正西 / 正南
+      const k = Math.round(angles[i] / (Math.PI / 2))
+      const off = Math.abs(angles[i] - (k * Math.PI) / 2) % (2 * Math.PI)
+      expect(Math.min(off, 2 * Math.PI - off)).toBeLessThan(TOL)
+    }
+    // 四个方向互不重合，确实覆盖上、下、左、右各一个
+    const dirs = angles.map((a) => Math.round(a / (Math.PI / 2)) % 4).sort()
+    expect(dirs).toEqual([0, 1, 2, 3])
   })
 })
