@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { degreeOf } from '../lib/graph'
+import { edgeCurve } from '../lib/edge'
 import {
   NODE_STYLE,
   hoverSet,
@@ -20,6 +21,7 @@ import {
   confirmEditing,
   connectNodes,
   createChainChild,
+  deleteEdge,
   isSelected,
   selectOnly,
   state,
@@ -30,6 +32,7 @@ const root = ref<HTMLDivElement | null>(null)
 const editInput = ref<HTMLInputElement | null>(null)
 const panning = ref(false)
 const hoverId = ref<string | null>(null)
+const hoverEdgeId = ref<string | null>(null)
 
 const deg = computed(() => degreeOf(state.graph))
 const nodeMap = computed(() => new Map(state.graph.nodes.map((n) => [n.id, n] as const)))
@@ -76,6 +79,12 @@ function nodeAtScreen(x: number, y: number): string | null {
   return group?.dataset?.nodeId ?? null
 }
 
+function edgeAtScreen(x: number, y: number): string | null {
+  const el = document.elementFromPoint(x, y)
+  const hit = el?.closest?.('[data-edge-id]') as HTMLElement | SVGElement | null
+  return hit?.dataset?.edgeId ?? null
+}
+
 // ---------- 画布交互 ----------
 
 function onMouseDown(e: MouseEvent): void {
@@ -108,6 +117,7 @@ function onPointerDown(e: PointerEvent): void {
     moved: false,
   }
   panning.value = true
+  hoverEdgeId.value = null
   root.value!.setPointerCapture(e.pointerId)
   e.preventDefault()
 }
@@ -126,7 +136,11 @@ function onPointerMove(e: PointerEvent): void {
   const screen = rel(e)
   const world = toWorld(screen, state.camera)
   state.pointer = world
-  if (!drag) hoverId.value = nodeAtScreen(e.clientX, e.clientY)
+  if (!drag) {
+    hoverId.value = nodeAtScreen(e.clientX, e.clientY)
+    // 节点在上层，悬停节点时不显示剪刀；其余情况取指针下的连线
+    hoverEdgeId.value = hoverId.value ? null : edgeAtScreen(e.clientX, e.clientY)
+  }
   if (!drag) return
 
   if (drag.kind === 'pan') {
@@ -176,7 +190,10 @@ function onPointerCancel(): void {
 }
 
 function onPointerLeave(): void {
-  if (!drag) hoverId.value = null
+  if (!drag) {
+    hoverId.value = null
+    hoverEdgeId.value = null
+  }
 }
 
 function onNodeDblclick(e: MouseEvent, node: GraphNode): void {
@@ -248,21 +265,35 @@ const curves = computed(() => {
       if (!a || !b) return null
       const ba = boxes.value.get(a.id)!
       const bb = boxes.value.get(b.id)!
-      const s = rectEdgePoint(a, ba.width, ba.height, b)
-      const t = rectEdgePoint(b, bb.width, bb.height, a)
-      const dx = t.x - s.x
-      const dy = t.y - s.y
-      const d = Math.hypot(dx, dy) || 1
-      const ux = dx / d
-      const uy = dy / d
-      const bow = Math.min(40, d * 0.12)
-      const mx = (s.x + t.x) / 2 - uy * bow
-      const my = (s.y + t.y) / 2 + ux * bow
-      const active = hovering && hover.value.edges.has(e.id)
-      return { id: e.id, d: `M${s.x},${s.y} Q${mx},${my} ${t.x},${t.y}`, active, dim: hovering && !active }
+      const curve = edgeCurve(a, ba.width, ba.height, b, bb.width, bb.height)
+      const active = hoverEdgeId.value === e.id || (hovering && hover.value.edges.has(e.id))
+      return {
+        id: e.id,
+        d: curve.d,
+        mid: curve.mid,
+        active,
+        dim: hovering && !active,
+      }
     })
-    .filter((c): c is { id: string; d: string; active: boolean; dim: boolean } => c !== null)
+    .filter(
+      (c): c is { id: string; d: string; mid: Vec; active: boolean; dim: boolean } => c !== null,
+    )
 })
+
+/** 悬停连线中点的剪刀图标位置（屏幕坐标） */
+const scissor = computed(() => {
+  const id = hoverEdgeId.value
+  if (!id) return null
+  const curve = curves.value.find((c) => c.id === id)
+  if (!curve) return null
+  const p = toScreen(curve.mid, state.camera)
+  return { id, x: p.x, y: p.y }
+})
+
+function cutEdge(id: string): void {
+  deleteEdge(id)
+  hoverEdgeId.value = null
+}
 
 const connectPath = computed(() => {
   const c = state.connect
@@ -318,6 +349,16 @@ const textFill = (id: string): string =>
           :stroke-width="c.active ? 2 : 1.5"
           :opacity="c.dim ? 0.12 : 1"
           pointer-events="none"
+        />
+        <path
+          v-for="c in curves"
+          :key="`hit-${c.id}`"
+          :d="c.d"
+          :data-edge-id="c.id"
+          fill="none"
+          stroke="transparent"
+          stroke-width="14"
+          pointer-events="stroke"
         />
         <path
           v-if="state.connect"
@@ -381,6 +422,35 @@ const textFill = (id: string): string =>
         </g>
       </g>
     </svg>
+
+    <button
+      v-if="scissor"
+      type="button"
+      :data-edge-id="scissor.id"
+      class="absolute z-10 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-[#8b7cff]/60 bg-[#1c1c28] text-[#cfc9ff] shadow-lg transition-colors hover:border-[#8b7cff] hover:bg-[#2b2748]"
+      :style="{ left: `${scissor.x}px`, top: `${scissor.y}px` }"
+      aria-label="删除连线"
+      title="删除连线"
+      @pointerdown.stop
+      @click.stop="cutEdge(scissor.id)"
+    >
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        <circle cx="6" cy="6" r="3" />
+        <circle cx="6" cy="18" r="3" />
+        <line x1="20" y1="4" x2="8.12" y2="15.88" />
+        <line x1="14.47" y1="14.48" x2="20" y2="20" />
+        <line x1="8.12" y1="8.12" x2="12" y2="12" />
+      </svg>
+    </button>
 
     <input
       v-if="state.editing && editingNode"

@@ -183,6 +183,12 @@ export function connectNodes(from: string, to: string): void {
   commit((g) => G.addEdge(g, from, to))
 }
 
+/** 只删除一条连线，节点与选中状态不变 */
+export function deleteEdge(id: string): void {
+  if (!state.graph.edges.some((e) => e.id === id)) return
+  commit((g) => G.removeEdges(g, [id]))
+}
+
 export function deleteSelection(): void {
   if (!state.selection.length) return
   const ids = [...state.selection]

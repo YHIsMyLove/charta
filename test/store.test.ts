@@ -11,7 +11,7 @@ env.window = { innerWidth: 1200, innerHeight: 800 }
 env.requestAnimationFrame = () => 0
 env.localStorage = { getItem: () => null, setItem: () => {} }
 
-const { state, createChainChild, confirmEditing } = await import('../src/store')
+const { state, createChainChild, confirmEditing, deleteEdge } = await import('../src/store')
 const { toScreen } = await import('../src/lib/viewport')
 
 const VIEW_CENTER = { x: env.window.innerWidth / 2, y: env.window.innerHeight / 2 }
@@ -58,5 +58,41 @@ describe('Tab 链式生成', () => {
     const third = state.selection[0]
     expect(screenOf(third).x).toBeCloseTo(VIEW_CENTER.x, 6)
     expect(screenOf(third).y).toBeCloseTo(VIEW_CENTER.y, 6)
+  })
+})
+
+describe('删除连线', () => {
+  beforeEach(() =>
+    seed({
+      nodes: [
+        { id: 'a', label: 'A', x: 0, y: 0 },
+        { id: 'b', label: 'B', x: 100, y: 0 },
+        { id: 'c', label: 'C', x: 200, y: 0 },
+      ],
+      edges: [
+        { id: 'e1', source: 'a', target: 'b' },
+        { id: 'e2', source: 'b', target: 'c' },
+      ],
+    }),
+  )
+
+  test('只删除指定边，节点、坐标与选择不变', () => {
+    state.selection = ['a', 'b']
+    deleteEdge('e1')
+
+    expect(state.graph.edges.map((e) => e.id)).toEqual(['e2'])
+    expect(state.graph.nodes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
+    expect(state.graph.nodes.map((n) => [n.x, n.y])).toEqual([
+      [0, 0],
+      [100, 0],
+      [200, 0],
+    ])
+    expect(state.selection).toEqual(['a', 'b'])
+  })
+
+  test('未知 id 不产生任何改动', () => {
+    const before = JSON.parse(JSON.stringify(state.graph))
+    deleteEdge('missing')
+    expect(state.graph).toEqual(before)
   })
 })
