@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import GraphCanvas from './components/GraphCanvas.vue'
+import Minimap from './components/Minimap.vue'
 import DslPanel from './components/DslPanel.vue'
 import { parseDSL } from './lib/dsl'
 import {
@@ -104,6 +105,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="relative h-screen w-screen overflow-hidden">
     <GraphCanvas />
+    <Minimap />
 
     <header
       class="absolute left-3 top-3 z-20 flex items-center gap-1 rounded-full border border-white/10 bg-[#16161f]/90 px-1.5 py-1 shadow-lg backdrop-blur"
